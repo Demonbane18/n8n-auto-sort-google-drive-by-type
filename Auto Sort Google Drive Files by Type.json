@@ -1,0 +1,426 @@
+{
+  "name": "Auto Sort Google Drive Files by Type",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "=root",
+          "mode": "id"
+        },
+        "event": "=fileCreated",
+        "options": {}
+      },
+      "id": "f93c5a56-893c-4c1d-9e3d-75780f2ff8c0",
+      "name": "Google Drive Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -976,
+        48
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "G8rTyjYAiv2wPhgV",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const file = $json ?? {};\nconst mimeType = String(file.mimeType || '').toLowerCase();\nconst name = String(file.name || file.fileName || '').toLowerCase();\nconst ext = name.includes('.') ? name.split('.').pop() : '';\n\nconst imageExt = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'];\nconst videoExt = ['mp4', 'avi', 'mov', 'mkv', 'wmv', 'webm'];\nconst sheetExt = ['xlsx', 'xls', 'csv', 'ods'];\nconst docExt = ['docx', 'doc', 'pdf', 'txt', 'rtf', 'odt'];\n\nlet targetFolder = 'Others';\nif (mimeType.startsWith('image/') || imageExt.includes(ext)) targetFolder = 'Images';\nelse if (mimeType.startsWith('video/') || videoExt.includes(ext)) targetFolder = 'Videos';\nelse if (sheetExt.includes(ext) || mimeType.includes('spreadsheet') || mimeType.includes('sheet')) targetFolder = 'Sheets';\nelse if (docExt.includes(ext) || mimeType.includes('document') || mimeType.includes('pdf')) targetFolder = 'Documents';\n\nreturn {\n  sourceFileId: file.id || file.fileId || '',\n  sourceFileName: file.name || file.fileName || '',\n  sourceMimeType: file.mimeType || '',\n  targetFolder,\n};\n"
+      },
+      "id": "19b70c2d-47cf-46ed-813b-e753a0bcb300",
+      "name": "Classify File Type",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -752,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "queryString": "={{ $json.targetFolder }}\n",
+        "limit": 1,
+        "filter": {
+          "whatToSearch": "folders"
+        },
+        "options": {
+          "fields": [
+            "id",
+            "name"
+          ]
+        }
+      },
+      "id": "fad464f4-5e4b-4392-9abd-bbe4d1919651",
+      "name": "Search Destination Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -528,
+        48
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "G8rTyjYAiv2wPhgV",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2e1c24d3-0baa-4697-af80-7c28ee8e74a2",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "id": "269d0839-086f-4955-8ad5-59228a1dcc33",
+      "name": "Folder Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -304,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $('Classify File Type').item.json.targetFolder }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "id": "7f0c0ae2-c04d-4805-a421-618a722c6adc",
+      "name": "Create Destination Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -80,
+        240
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "G8rTyjYAiv2wPhgV",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Google Drive Trigger').item.json.id }}",
+          "mode": "id"
+        },
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $('Search Destination Folder').item.json.id }}",
+          "mode": "id"
+        }
+      },
+      "id": "3957df22-c3df-43f3-82e4-d16a82ccdc2b",
+      "name": "Move File (Existing Folder)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        144,
+        -144
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "G8rTyjYAiv2wPhgV",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Google Drive Trigger').item.json.id }}"
+        },
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Create Destination Folder').item.json.id }}"
+        }
+      },
+      "id": "0148473d-1bd2-4191-b9ef-04c918a5030b",
+      "name": "Move File (New Folder)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        368,
+        144
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "G8rTyjYAiv2wPhgV",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "edeaf017-c677-4fba-bdbe-85530397c0ac",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -976,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { message: 'Workflow error', details: $json } }];"
+      },
+      "id": "48b6b375-98e6-438a-a69f-1f2e22f63c9c",
+      "name": "Prepare Error Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -752,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "27012b67-87b5-403a-bddb-afd1fd31b760",
+              "leftValue": "={{ $('Google Drive Trigger').item.json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -80,
+        -48
+      ],
+      "id": "4ef0870a-e27b-465c-b8ac-0e6aaa9337fe",
+      "name": "File still exists"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "27012b67-87b5-403a-bddb-afd1fd31b760",
+              "leftValue": "={{ $('Google Drive Trigger').item.json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        144,
+        240
+      ],
+      "id": "473a6a01-e184-4172-aa3c-8c636fff0d75",
+      "name": "File still exists1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Classify File Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify File Type": {
+      "main": [
+        [
+          {
+            "node": "Search Destination Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Destination Folder": {
+      "main": [
+        [
+          {
+            "node": "Folder Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Folder Exists?": {
+      "main": [
+        [
+          {
+            "node": "File still exists",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Destination Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Destination Folder": {
+      "main": [
+        [
+          {
+            "node": "File still exists1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Error Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File still exists": {
+      "main": [
+        [
+          {
+            "node": "Move File (Existing Folder)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "File still exists1": {
+      "main": [
+        [
+          {
+            "node": "Move File (New Folder)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "c1eae3d6-dfab-42d8-a41b-7cf75884fee7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d11cfb6e45c74ece6bd01a18da52730cedc84d2a1dd1fbd5981f04b794398aac"
+  },
+  "id": "5WT1S2suFYxO3vjG4mSUk",
+  "tags": []
+}
